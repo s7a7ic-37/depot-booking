@@ -27,10 +27,10 @@ function downloadDay(date: string, bookings: Booking[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function getBoard(date = ""): Promise<Board> {
+async function getBoard(date = "", timeout = 10_000): Promise<Board> {
   if (browserDemo) return demoBoard(date);
   const params = date ? "?" + new URLSearchParams({ date }) : "";
-  const response = await fetch("/api/board" + params, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  const response = await fetch("/api/board" + params, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
   if (!response.ok) throw new Error("Could not load the schedule.");
   return response.json();
 }
@@ -58,12 +58,17 @@ function App() {
   const focusAfterChange = useRef<FocusRecovery | null>(null);
 
   async function loadSchedule(date?: string, trigger?: HTMLElement) {
-    focusAfterChange.current = trigger && document.activeElement === trigger ? { trigger } : null;
+    const initial = !board;
+    const recovery: FocusRecovery | null = trigger && document.activeElement === trigger
+      ? { trigger, targetId: initial ? "retry-schedule" : undefined }
+      : null;
+    focusAfterChange.current = recovery;
     setBusy(true);
     setFailed(false);
-    setMessage("Loading schedule…");
+    setMessage(initial && !browserDemo ? "Loading schedule… The server may take a minute to start." : "Loading schedule…");
     try {
-      setBoard(await getBoard(date));
+      setBoard(await getBoard(date, initial ? 70_000 : undefined));
+      if (initial && recovery) recovery.targetId = "slots-heading";
       setHour(null);
       setMoving(null);
       setMessage("");
@@ -205,7 +210,8 @@ function App() {
         <p>{browserDemo ? "Browser demo · Sample bookings stay in this browser." : "Reserve an hour for a delivery or collection."}</p>
       </div>
       <p className="message" role="status" data-failed={failed}>{message || (busy ? "Loading schedule…" : "")}</p>
-      {!board && !busy && <button type="button" onClick={() => void loadSchedule()}>Retry schedule</button>}
+      {!board && !busy && <button id="retry-schedule" type="button"
+        onClick={(event) => void loadSchedule(undefined, event.currentTarget)}>Retry schedule</button>}
       {board && <div className="layout">
         <section className="panel" aria-labelledby="slots-heading">
           <div className="date-line">
