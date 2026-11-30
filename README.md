@@ -2,6 +2,8 @@
 
 Book an hour at one of three loading bays. The full stack version uses React, ASP.NET Core and PostgreSQL. PostgreSQL enforces one booking per date, bay and hour within each browser workspace. Two tabs in the same workspace can try the same slot and see one booking succeed.
 
+[Try the full stack demo](https://depot-live.artemislab.co.uk/). Bookings are saved in PostgreSQL for your browser workspace.
+
 [Try the browser demo](https://depot.artemislab.co.uk/). Demo bookings stay in IndexedDB. The unique slot key demonstrates the same conflict in two tabs without a server account.
 
 Future bookings can be cancelled and booked again. Cancellation checks the booking ID so an older tab cannot cancel a replacement.

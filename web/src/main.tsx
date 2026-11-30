@@ -116,11 +116,15 @@ function App() {
         setFailed(true);
         setHour(null);
         if (recovery) recovery.targetId = "slots-heading";
-        const current = await getBoard(board.date);
-        setBoard(current);
-        if (moving && (response.status === 404 || !current.bookings.some((row) => row.id === moving.id))) {
+        const current = await getBoard(board.date).catch(() => null);
+        if (current) setBoard(current);
+        if (moving && (response.status === 404 || (current && !current.bookings.some((row) => row.id === moving.id)))) {
           setMoving(null);
-          setMessage("The original booking is no longer available to move. The schedule has been refreshed.");
+          setMessage("The original booking is no longer available to move. " +
+            (current ? "The schedule has been refreshed." : "Refresh the schedule."));
+        } else if (!current) {
+          const conflict = moving ? "That slot is taken." : "This slot was just booked.";
+          setMessage(`${conflict} Refresh the schedule before choosing another time.`);
         } else {
           setMessage(moving ? "That slot is taken. Your original booking is still in place." : "This slot was just booked. Choose another time.");
         }

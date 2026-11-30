@@ -79,7 +79,9 @@ test("keyboard reservation restores focus after success, invalid input and a con
   await date.fill(day);
   const reference = page.getByLabel("Load reference");
   const reserve = page.getByRole("button", { name: "Reserve slot", exact: true });
-  await timeSlot(page, 1, "08:00").press("Enter");
+  const firstSlot = timeSlot(page, 1, "08:00");
+  await expect(firstSlot).toBeEnabled();
+  await firstSlot.press("Enter");
   await reference.fill("KEYBOARD-LOAD");
   await page.keyboard.press("Tab");
   await expect(reserve).toBeFocused();
