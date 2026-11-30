@@ -28,6 +28,32 @@ const cases = [
   },
 ];
 
+function serveAsset(route, path) {
+  const file = path === "/" ? "index.html" : path.slice(1);
+  return route.fulfill({ path: fileURLToPath(new URL(file, assets)) });
+}
+
+async function verifyInitialRetry(page) {
+  let reads = 0;
+  await page.clock.install();
+  await page.route(origin + "/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path !== "/api/board") return serveAsset(route, path);
+    assert.equal(route.request().method(), "GET");
+    reads += 1;
+    if (reads === 1) return route.fulfill({ status: 503 });
+    return route.fulfill({ json: { ...board, bookings: [] } });
+  });
+  const first = page.waitForResponse(response => response.url() === origin + "/api/board");
+  await page.goto(origin);
+  assert.equal((await first).status(), 503);
+  await expect(page.getByRole("status")).toContainText("Loading schedule");
+  await expect(page.getByRole("button", { name: "Retry schedule" })).toHaveCount(0);
+  await page.clock.fastForward(50_000);
+  await expect(page.getByLabel("Booking date")).toBeVisible();
+  assert.equal(reads, 2);
+}
+
 async function verify(page, scenario) {
   const writes = [];
   let reads = 0;
@@ -44,8 +70,7 @@ async function verify(page, scenario) {
       writes.push([request.method(), path, request.postDataJSON()]);
       return scenario.code ? route.fulfill({ status: scenario.code }) : route.abort();
     }
-    const file = path === "/" ? "index.html" : path.slice(1);
-    return route.fulfill({ path: fileURLToPath(new URL(file, assets)) });
+    return serveAsset(route, path);
   });
 
   await page.goto(origin);
@@ -95,6 +120,11 @@ for (const [engine, width] of [[chromium, 1280], [webkit, 320]]) {
   test(`${engine.name()} ${width}px`, async (parent) => {
     const browser = await engine.launch();
     try {
+      await parent.test("an initial 503 gets one automatic read retry", async () => {
+        const page = await browser.newPage({ viewport: { width, height: 880 }, isMobile: width === 320 });
+        try { await verifyInitialRetry(page); }
+        finally { await page.close(); }
+      });
       for (const scenario of cases) {
         await parent.test(scenario.name, async () => {
           const page = await browser.newPage({ viewport: { width, height: 880 }, isMobile: width === 320 });
