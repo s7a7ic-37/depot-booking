@@ -221,8 +221,11 @@ function App() {
         <p>{browserDemo ? "Browser demo · Sample bookings stay in this browser." : "Reserve an hour for a delivery or collection."}</p>
       </div>
       <p className="message" role="status" data-failed={failed}>{message || (busy ? "Loading schedule…" : "")}</p>
-      {!board && !busy && <button id="retry-schedule" type="button"
-        onClick={(event) => void loadSchedule(undefined, event.currentTarget)}>Retry schedule</button>}
+      {!board && !busy && <div className="schedule-actions">
+        <button id="retry-schedule" type="button"
+          onClick={(event) => void loadSchedule(undefined, event.currentTarget)}>Retry schedule</button>
+        {!browserDemo && <a href="https://depot.artemislab.co.uk/">Try the browser-only demo</a>}
+      </div>}
       {board && <div className="layout">
         <section className="panel" aria-labelledby="slots-heading">
           <div className="date-line">

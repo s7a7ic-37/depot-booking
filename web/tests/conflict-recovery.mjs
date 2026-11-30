@@ -33,7 +33,7 @@ function serveAsset(route, path) {
   return route.fulfill({ path: fileURLToPath(new URL(file, assets)) });
 }
 
-async function verifyInitialRetry(page) {
+async function verifyInitialRetry(page, recovers) {
   let reads = 0;
   await page.clock.install();
   await page.route(origin + "/**", route => {
@@ -41,7 +41,7 @@ async function verifyInitialRetry(page) {
     if (path !== "/api/board") return serveAsset(route, path);
     assert.equal(route.request().method(), "GET");
     reads += 1;
-    if (reads === 1) return route.fulfill({ status: 503 });
+    if (reads === 1 || !recovers) return route.fulfill({ status: 503 });
     return route.fulfill({ json: { ...board, bookings: [] } });
   });
   const first = page.waitForResponse(response => response.url() === origin + "/api/board");
@@ -49,8 +49,19 @@ async function verifyInitialRetry(page) {
   assert.equal((await first).status(), 503);
   await expect(page.getByRole("status")).toContainText("Loading schedule");
   await expect(page.getByRole("button", { name: "Retry schedule" })).toHaveCount(0);
+  const demo = page.getByRole("link", { name: "Try the browser-only demo" });
+  await expect(demo).toHaveCount(0);
   await page.clock.fastForward(50_000);
-  await expect(page.getByLabel("Booking date")).toBeVisible();
+  if (recovers) {
+    await expect(page.getByLabel("Booking date")).toBeVisible();
+    await expect(demo).toHaveCount(0);
+  } else {
+    await expect(page.getByRole("button", { name: "Retry schedule" })).toBeVisible();
+    await expect(demo).toBeVisible();
+    await expect(demo).toHaveAttribute("href", "https://depot.artemislab.co.uk/");
+    assert.ok((await demo.boundingBox()).height >= 44);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
   assert.equal(reads, 2);
 }
 
@@ -122,7 +133,12 @@ for (const [engine, width] of [[chromium, 1280], [webkit, 320]]) {
     try {
       await parent.test("an initial 503 gets one automatic read retry", async () => {
         const page = await browser.newPage({ viewport: { width, height: 880 }, isMobile: width === 320 });
-        try { await verifyInitialRetry(page); }
+        try { await verifyInitialRetry(page, true); }
+        finally { await page.close(); }
+      });
+      await parent.test("an unavailable initial schedule links to the browser-only demo", async () => {
+        const page = await browser.newPage({ viewport: { width, height: 880 }, isMobile: width === 320 });
+        try { await verifyInitialRetry(page, false); }
         finally { await page.close(); }
       });
       for (const scenario of cases) {
