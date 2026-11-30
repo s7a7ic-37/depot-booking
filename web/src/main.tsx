@@ -27,10 +27,21 @@ function downloadDay(date: string, bookings: Booking[]) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function getBoard(date = "", timeout = 10_000): Promise<Board> {
+async function getBoard(date = "", initial = false): Promise<Board> {
   if (browserDemo) return demoBoard(date);
-  const params = date ? "?" + new URLSearchParams({ date }) : "";
-  const response = await fetch("/api/board" + params, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
+  const path = "/api/board" + (date ? "?" + new URLSearchParams({ date }) : "");
+  const timeout = initial ? 70_000 : 10_000;
+  const started = performance.now();
+  const signal = AbortSignal.timeout(timeout);
+  const options = { cache: "no-store", signal } as const;
+  let response = await fetch(path, options);
+  if (initial && response.status === 503) {
+    // The host can return 503 before it has finished waking up.
+    const wait = 50_000 - (performance.now() - started);
+    if (wait > 0) await new Promise(resolve => window.setTimeout(resolve, wait));
+    signal.throwIfAborted();
+    if (performance.now() - started < timeout) response = await fetch(path, options);
+  }
   if (!response.ok) throw new Error("Could not load the schedule.");
   return response.json();
 }
@@ -67,7 +78,7 @@ function App() {
     setFailed(false);
     setMessage(initial && !browserDemo ? "Loading schedule… The server may take a minute to start." : "Loading schedule…");
     try {
-      setBoard(await getBoard(date, initial ? 70_000 : undefined));
+      setBoard(await getBoard(date, initial));
       if (initial && recovery) recovery.targetId = "slots-heading";
       setHour(null);
       setMoving(null);
